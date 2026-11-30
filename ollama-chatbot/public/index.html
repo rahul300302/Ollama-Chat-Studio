@@ -1,0 +1,323 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#10131c">
+  <title>Ollama Chat</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #10131c;
+      --panel: #171b27;
+      --panel-soft: #1d2230;
+      --line: #292f40;
+      --text: #eef0f6; 
+      --muted: #9299ab;
+      --accent: #a78bfa;
+      --accent-strong: #8b6cf0;
+      --green: #5de0a1;
+      --red: #ff7b88;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; background: var(--bg); color: var(--text); }
+    button, textarea { font: inherit; }
+    button { color: inherit; }
+    .app { display: grid; grid-template-columns: 260px minmax(0, 1fr); min-height: 100vh; }
+    .sidebar { display: flex; flex-direction: column; padding: 25px 17px 18px; background: #131722; border-right: 1px solid var(--line); }
+    .brand { display: flex; align-items: center; gap: 12px; padding: 1px 8px 29px; }
+    .brand-mark { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 12px; background: linear-gradient(140deg, #aa91ff, #7554db); color: #fff; box-shadow: 0 7px 22px #8b6cf044; }
+    .brand-mark svg { width: 22px; height: 22px; }
+    .brand-name { font-size: 15px; font-weight: 700; letter-spacing: -.3px; }
+    .brand-subtitle { margin-top: 3px; color: var(--muted); font-size: 11px; }
+    .new-chat { display: flex; align-items: center; justify-content: center; gap: 9px; width: 100%; padding: 11px 12px; border: 1px solid #3a3154; border-radius: 10px; background: #211d31; color: #ded4ff; cursor: pointer; transition: .18s ease; }
+    .new-chat:hover { background: #2b2440; border-color: #584780; }
+    .new-chat svg { width: 16px; height: 16px; }
+    .side-label { margin: 31px 9px 10px; color: #6f778a; font-size: 10px; font-weight: 700; letter-spacing: 1.15px; text-transform: uppercase; }
+    .side-note { padding: 12px 10px; color: var(--muted); font-size: 12px; line-height: 1.6; }
+    .sidebar-bottom { margin-top: auto; padding: 14px 10px 0; border-top: 1px solid var(--line); }
+    .connection { display: flex; align-items: center; gap: 9px; color: var(--muted); font-size: 12px; }
+    .status-dot { width: 8px; height: 8px; border-radius: 50%; background: #697184; box-shadow: 0 0 0 3px #69718420; }
+    .status-dot.online { background: var(--green); box-shadow: 0 0 0 3px #5de0a120; }
+    .status-dot.offline { background: var(--red); box-shadow: 0 0 0 3px #ff7b8820; }
+    .server-caption { margin: 9px 0 0 17px; color: #6f778a; font-size: 10px; }
+    .main { display: flex; flex-direction: column; min-width: 0; min-height: 100vh; }
+    .topbar { display: flex; align-items: center; justify-content: space-between; min-height: 68px; padding: 0 34px; border-bottom: 1px solid var(--line); }
+    .top-title { font-size: 13px; font-weight: 600; }
+    .model-chip { display: flex; align-items: center; gap: 7px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 99px; color: #b7bdcb; font-size: 11px; }
+    .model-chip svg { width: 13px; height: 13px; color: var(--accent); }
+    .chat-shell { display: flex; flex: 1; flex-direction: column; width: min(840px, 100%); margin: 0 auto; padding: 0 25px; }
+    .messages { display: flex; flex: 1; flex-direction: column; gap: 25px; padding: 42px 0 26px; overflow-y: auto; scroll-behavior: smooth; }
+    .welcome { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; min-height: 350px; padding: 20px 0 55px; text-align: center; }
+    .welcome-icon { display: grid; place-items: center; width: 58px; height: 58px; margin-bottom: 22px; border: 1px solid #40375c; border-radius: 19px; background: #221e32; color: #b9a7ff; }
+    .welcome-icon svg { width: 27px; height: 27px; }
+    .welcome h1 { margin: 0; font-size: clamp(25px, 4vw, 35px); font-weight: 650; letter-spacing: -1.3px; }
+    .welcome p { max-width: 440px; margin: 12px 0 27px; color: var(--muted); font-size: 14px; line-height: 1.7; }
+    .suggestions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; width: min(100%, 520px); }
+    .suggestion { padding: 13px 15px; border: 1px solid var(--line); border-radius: 11px; background: #171b27; color: #c8cbd5; text-align: left; font-size: 12px; cursor: pointer; transition: .18s ease; }
+    .suggestion:hover { border-color: #65518f; background: #1d1b2a; }
+    .message { display: flex; align-items: flex-start; gap: 12px; animation: appear .2s ease-out; }
+    @keyframes appear { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+    .avatar { display: grid; flex: 0 0 30px; place-items: center; width: 30px; height: 30px; border-radius: 10px; background: #282d3c; color: #c7cbd7; font-size: 12px; font-weight: 700; }
+    .message.assistant .avatar { background: #28213d; color: #bba8ff; }
+    .message-body { min-width: 0; padding-top: 5px; }
+    .message-label { margin-bottom: 7px; color: #8f96a8; font-size: 11px; font-weight: 600; }
+    .message-text { color: #e2e4eb; font-size: 14px; line-height: 1.75; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .message.user .message-text { color: #f0eff5; }
+    .typing { display: inline-flex; gap: 4px; padding: 8px 0; }
+    .typing span { width: 5px; height: 5px; border-radius: 50%; background: #b9a7ff; animation: bounce 1s infinite ease-in-out; }
+    .typing span:nth-child(2) { animation-delay: .15s; }
+    .typing span:nth-child(3) { animation-delay: .3s; }
+    @keyframes bounce { 0%, 60%, 100% { transform: translateY(0); opacity: .45; } 30% { transform: translateY(-4px); opacity: 1; } }
+    .composer-wrap { padding: 10px 0 22px; }
+    .composer { position: relative; display: flex; align-items: flex-end; gap: 12px; padding: 13px 13px 13px 17px; border: 1px solid #34394a; border-radius: 15px; background: #191d29; box-shadow: 0 12px 38px #00000020; transition: border-color .2s; }
+    .composer:focus-within { border-color: #67549c; }
+    .composer textarea { flex: 1; min-height: 25px; max-height: 180px; padding: 3px 0; resize: none; border: 0; outline: 0; background: transparent; color: var(--text); font-size: 14px; line-height: 1.6; }
+    .composer textarea::placeholder { color: #727a8d; }
+    .send-button { display: grid; flex: 0 0 36px; place-items: center; width: 36px; height: 36px; border: 0; border-radius: 10px; background: var(--accent-strong); color: white; cursor: pointer; transition: .18s ease; }
+    .send-button:hover:not(:disabled) { background: #9a7cf6; transform: translateY(-1px); }
+    .send-button:disabled { opacity: .45; cursor: not-allowed; }
+    .send-button svg { width: 17px; height: 17px; }
+    .composer-hint { margin-top: 11px; color: #6f778a; text-align: center; font-size: 10px; }
+    .error-banner { margin: 0 0 12px; padding: 10px 13px; border: 1px solid #713d4b; border-radius: 9px; background: #321f29; color: #ffb6bf; font-size: 12px; }
+    @media (max-width: 720px) {
+      .app { grid-template-columns: 1fr; }
+      .sidebar { display: none; }
+      .topbar { min-height: 58px; padding: 0 18px; }
+      .chat-shell { padding: 0 16px; }
+      .messages { padding-top: 24px; }
+      .welcome { min-height: 300px; padding-bottom: 25px; }
+      .suggestions { grid-template-columns: 1fr; }
+      .composer-wrap { padding-bottom: 14px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M12 3.2 14.2 9.8 20.8 12l-6.6 2.2L12 20.8l-2.2-6.6L3.2 12l6.6-2.2L12 3.2Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="m18.7 3.2.7 2.1 2.1.7-2.1.7-.7 2.1-.7-2.1-2.1-.7 2.1-.7.7-2.1Z" fill="currentColor"/></svg></div>
+        <div><div class="brand-name">Ollama Chat</div><div class="brand-subtitle">Your private AI workspace</div></div>
+      </div>
+      <button class="new-chat" id="newChat" type="button"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>New conversation</button>
+      <div class="side-label">A little about this chat</div>
+      <div class="side-note">Conversations stay on this server and use your local Ollama model. Start a new chat anytime to clear the current context.</div>
+      <div class="sidebar-bottom">
+        <div class="connection"><span class="status-dot" id="statusDot"></span><span id="statusText">Checking connection…</span></div>
+        <div class="server-caption" id="serverCaption">Local model status</div>
+      </div>
+    </aside>
+    <main class="main">
+      <header class="topbar"><div class="top-title">Assistant</div><div class="model-chip"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3.5 14 9.9l6.5 2.1-6.5 2.1-2 6.4-2.1-6.4L3.5 12 9.9 9.9 12 3.5Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg><span id="modelName">Local AI model</span></div></header>
+      <section class="chat-shell">
+        <div class="messages" id="messages" aria-live="polite" aria-label="Conversation"></div>
+        <div class="composer-wrap">
+          <div class="error-banner" id="errorBanner" role="alert" hidden></div>
+          <form class="composer" id="chatForm">
+            <textarea id="messageInput" rows="1" placeholder="Message your assistant…" aria-label="Message your assistant" maxlength="4000"></textarea>
+            <button class="send-button" id="sendButton" type="submit" aria-label="Send message"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 19V5m0 0L6.5 10.5M12 5l5.5 5.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+          </form>
+          <div class="composer-hint">Enter to send · Shift + Enter for a new line</div>
+        </div>
+      </section>
+    </main>
+  </div>
+  <script>
+    const STORAGE_KEY = 'ollama-chat-state-v1';
+    const messagesEl = document.querySelector('#messages');
+    const input = document.querySelector('#messageInput');
+    const sendButton = document.querySelector('#sendButton');
+    const errorBanner = document.querySelector('#errorBanner');
+    const statusDot = document.querySelector('#statusDot');
+    const statusText = document.querySelector('#statusText');
+    const modelName = document.querySelector('#modelName');
+    let state = loadState();
+    let busy = false;
+
+    function loadState() {
+      try {
+        const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+        return { sessionId: saved.sessionId || null, messages: Array.isArray(saved.messages) ? saved.messages : [] };
+      } catch { return { sessionId: null, messages: [] }; }
+    }
+
+    function saveState() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    }
+
+    function showWelcome() {
+      messagesEl.innerHTML = `<div class="welcome">
+        <div class="welcome-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M12 3.2 14.2 9.8 20.8 12l-6.6 2.2L12 20.8l-2.2-6.6L3.2 12l6.6-2.2L12 9.8l2.2-6.6Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg></div>
+        <h1>What can I help with?</h1><p>Ask a question, explore an idea, or get help with something you're working on.</p>
+        <div class="suggestions"><button class="suggestion" type="button">Explain a tricky concept simply</button><button class="suggestion" type="button">Help me brainstorm an idea</button><button class="suggestion" type="button">Write a short, friendly email</button><button class="suggestion" type="button">Give me a useful Python tip</button></div>
+      </div>`;
+      messagesEl.querySelectorAll('.suggestion').forEach((button) => button.addEventListener('click', () => { input.value = button.textContent; resizeInput(); input.focus(); }));
+    }
+
+    function addMessage(role, content = '', typing = false) {
+      const article = document.createElement('article');
+      article.className = `message ${role}`;
+      const avatar = document.createElement('div');
+      avatar.className = 'avatar';
+      avatar.textContent = role === 'user' ? 'Y' : '✦';
+      avatar.setAttribute('aria-hidden', 'true');
+      const body = document.createElement('div');
+      body.className = 'message-body';
+      const label = document.createElement('div');
+      label.className = 'message-label';
+      label.textContent = role === 'user' ? 'You' : 'Assistant';
+      const text = document.createElement('div');
+      text.className = 'message-text';
+      if (typing) {
+        text.innerHTML = '<span class="typing" aria-label="Assistant is responding"><span></span><span></span><span></span></span>';
+      } else {
+        text.textContent = content;
+      }
+      body.append(label, text);
+      article.append(avatar, body);
+      messagesEl.append(article);
+      messagesEl.scrollTop = messagesEl.scrollHeight;
+      return text;
+    }
+
+    function renderMessages() {
+      messagesEl.replaceChildren();
+      if (state.messages.length === 0) { showWelcome(); return; }
+      state.messages.forEach((message) => addMessage(message.role, message.content));
+    }
+
+    function resizeInput() {
+      input.style.height = 'auto';
+      input.style.height = `${Math.min(input.scrollHeight, 180)}px`;
+    }
+
+    function setBusy(value) {
+      busy = value;
+      sendButton.disabled = value || !input.value.trim();
+      input.disabled = value;
+      if (!value) input.focus();
+    }
+
+    function parseSseEvent(raw) {
+      const lines = raw.split('\n');
+      const event = lines.find((line) => line.startsWith('event:'))?.slice(6).trim();
+      const data = lines.filter((line) => line.startsWith('data:')).map((line) => line.slice(5).trim()).join('\n');
+      if (!event || !data) return null;
+      return { event, payload: JSON.parse(data) };
+    }
+
+    async function sendMessage(message) {
+      if (busy || !message.trim()) return;
+      errorBanner.hidden = true;
+      state.messages.push({ role: 'user', content: message });
+      if (messagesEl.querySelector('.welcome')) messagesEl.replaceChildren();
+      addMessage('user', message);
+      const replyEl = addMessage('assistant', '', true);
+      const assistantMessage = { role: 'assistant', content: '' };
+      state.messages.push(assistantMessage);
+      saveState();
+      setBusy(true);
+      input.value = '';
+      resizeInput();
+      let complete = false;
+
+      try {
+        const response = await fetch('/api/chat/stream', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ message, ...(state.sessionId ? { sessionId: state.sessionId } : {}) }),
+        });
+        if (!response.ok) {
+          const result = await response.json().catch(() => ({}));
+          throw new Error(result.error?.message || 'Unable to send your message. Please try again.');
+        }
+        if (!response.body) throw new Error('Streaming is not supported by this browser.');
+
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const chunks = buffer.split('\n\n');
+          buffer = chunks.pop() || '';
+          for (const raw of chunks) {
+            const parsed = parseSseEvent(raw);
+            if (!parsed) continue;
+            const { event, payload } = parsed;
+            if (event === 'start') {
+              state.sessionId = payload.sessionId;
+              saveState();
+            } else if (event === 'token') {
+              assistantMessage.content += payload.content;
+              replyEl.textContent = assistantMessage.content;
+              messagesEl.scrollTop = messagesEl.scrollHeight;
+            } else if (event === 'done') {
+              state.sessionId = payload.sessionId;
+              assistantMessage.content = payload.reply;
+              replyEl.textContent = payload.reply;
+              saveState();
+              complete = true;
+            } else if (event === 'error') {
+              throw new Error(payload.message || 'The assistant could not complete this response.');
+            }
+          }
+        }
+        if (!complete) throw new Error('The response ended unexpectedly. Please try again.');
+      } catch (error) {
+        if (!assistantMessage.content) {
+          assistantMessage.content = 'I could not complete that response.';
+          replyEl.textContent = assistantMessage.content;
+        }
+        errorBanner.textContent = error.message || 'Something went wrong. Please try again.';
+        errorBanner.hidden = false;
+        saveState();
+      } finally {
+        setBusy(false);
+      }
+    }
+
+    document.querySelector('#chatForm').addEventListener('submit', (event) => {
+      event.preventDefault();
+      const message = input.value.trim();
+      if (message) sendMessage(message);
+    });
+    input.addEventListener('input', () => { resizeInput(); sendButton.disabled = busy || !input.value.trim(); });
+    input.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); document.querySelector('#chatForm').requestSubmit(); }
+    });
+    document.querySelector('#newChat').addEventListener('click', () => {
+      if (busy) return;
+      state = { sessionId: null, messages: [] };
+      saveState();
+      errorBanner.hidden = true;
+      renderMessages();
+      input.focus();
+    });
+
+    async function checkHealth() {
+      try {
+        const response = await fetch('/api/chat/health');
+        const result = await response.json();
+        const data = result.data;
+        if (!data) throw new Error('Health check failed');
+        const online = data.ollama.status === 'connected' && data.model.available;
+        statusDot.className = `status-dot ${online ? 'online' : 'offline'}`;
+        statusText.textContent = online ? 'Ollama is ready' : data.ollama.status === 'connected' ? 'Model not installed' : 'Ollama unavailable';
+        modelName.textContent = data.model.name;
+        document.querySelector('#serverCaption').textContent = online ? 'Connected to your local model' : 'Check Ollama is running';
+      } catch {
+        statusDot.className = 'status-dot offline';
+        statusText.textContent = 'Server unavailable';
+        document.querySelector('#serverCaption').textContent = 'Could not reach the chat server';
+      }
+    }
+
+    renderMessages();
+    checkHealth();
+    setInterval(checkHealth, 30000);
+  </script>
+</body>
+</html>
